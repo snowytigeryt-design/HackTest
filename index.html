@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FakeBank - Online Banking</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  DEV NOTES (delete before launch!!)
+  - site routes live after the # in the URL, like a real app
+  - robots.txt exists here just like any real website
+  - TODO: remove fb.devVault() before launch
+  - dev flag: FLAG{view_source_is_free}
+-->
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:#0e1726;color:#e6edf7}
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;background:#16233a;border-bottom:2px solid #2f6fed}
+  header h1{margin:0;font-size:20px;letter-spacing:.5px}
+  header h1 span{color:#5aa2ff}
+  nav a{color:#bcd0f5;margin-left:18px;text-decoration:none;font-size:14px}
+  nav a:hover{color:#fff}
+  main{max-width:760px;margin:30px auto;padding:0 20px;min-height:55vh}
+  .card{background:#16233a;border:1px solid #243756;border-radius:10px;padding:22px;margin-bottom:18px}
+  h2{margin-top:0}
+  input,button{font:inherit;padding:10px 12px;border-radius:6px;border:1px solid #33496e;background:#0e1726;color:#e6edf7}
+  button{background:#2f6fed;border-color:#2f6fed;cursor:pointer}
+  button:hover{background:#4a85ff}
+  label{display:block;margin:10px 0 4px;font-size:13px;color:#9db3d8}
+  pre{background:#0a111d;border:1px solid #243756;padding:14px;border-radius:8px;overflow:auto;font-size:13px;color:#b9f6ca}
+  .err{color:#ff8a80}.ok{color:#69f0ae}.muted{color:#8aa0c4;font-size:13px}
+  .bal{font-size:32px;color:#69f0ae;margin:6px 0}
+  footer{border-top:1px solid #243756;background:#101b2e;padding:18px 24px}
+  footer .row{max-width:760px;margin:auto;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  footer input{flex:1;min-width:200px}
+  a{color:#5aa2ff}
+</style>
+</head>
+<body>
+<header>
+  <h1>Fake<span>Bank</span></h1>
+  <nav id="nav"></nav>
+</header>
+<main id="app"></main>
+<footer>
+  <div class="row">
+    <strong>Secrets found: <span id="count">0</span>/7</strong>
+    <input id="flagin" placeholder="Submit a secret: FLAG{...}">
+    <button id="flagbtn">Submit</button>
+    <span id="flagmsg" class="muted"></span>
+  </div>
+</footer>
+
+<script>
+(function(){
+  // secrets are stored encoded, like a sloppy dev would do
+  var F = ["RkxBR3t2aWV3X3NvdXJjZV9pc19mcmVlfQ==","RkxBR3tyb2JvdHNfdGVsbF9zZWNyZXRzfQ==","RkxBR3tiYWNrdXBzX2FyZV9ub3RfcHJpdmF0ZX0=","RkxBR3t3ZWFrX3Bhc3N3b3Jkc19ldmVyeXdoZXJlfQ==","RkxBR3tuZXZlcl90cnVzdF90aGVfdXJsfQ==","RkxBR3tjbGllbnRfc2lkZV9yb2xlc19saWV9","RkxBR3t0aGVfY29uc29sZV9yZW1lbWJlcnN9"];
+
+  var USERS = {
+    jsmith: {pw:"cGFzc3dvcmQxMjM=", id:1001},
+    mjones: {pw:"bGV0bWVpbg==",     id:1002}
+  };
+
+  var ACCTS = {
+    1000:{owner:"FakeBank Reserve Account", bal:"$9,999,999.00", note:function(){return "INTERNAL: "+atob(F[4]);}},
+    1001:{owner:"J. Smith",                 bal:"$1,284.50",     note:function(){return "Welcome bonus code: "+atob(F[3]);}},
+    1002:{owner:"M. Jones",                 bal:"$87.12",        note:function(){return "No notes on this account.";}}
+  };
+
+  var DUMP = "-- fakebank db export 2024-03-02 -- DO NOT LEAVE ON SERVER\n"+
+    "user,role,pw_hash\n"+
+    "jsmith,customer,cGFzc3dvcmQxMjM=\n"+
+    "mjones,customer,bGV0bWVpbg==\n"+
+    "admin_ops,admin,(removed)\n\n"+
+    "-- note to self: "+"FLAG{backups_are_not_private}"+"\n";
+
+  var ROBOTS = "User-agent: *\nDisallow: /backup/\nDisallow: /admin\n\n# "+"FLAG{robots_tell_secrets}"+"\n";
+
+  function esc(s){return String(s).replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});}
+  function session(){try{return JSON.parse(localStorage.getItem("fb_session")||"null");}catch(e){return null;}}
+  function found(){try{return JSON.parse(localStorage.getItem("fb_found")||"[]");}catch(e){return [];}}
+
+  function renderNav(){
+    var s=session(), n=document.getElementById("nav");
+    n.innerHTML = '<a href="#/">Home</a><a href="#/about">About</a>' +
+      (s ? '<a href="#/account/'+(USERS[s.user]?USERS[s.user].id:1001)+'">My Account</a><a href="#/logout">Log out ('+esc(s.user)+')</a>'
+         : '<a href="#/login">Log in</a>');
+  }
+
+  function view(path){
+    var s=session(), m;
+    if(path==="/"||path===""){
+      return '<div class="card"><h2>Banking you can almost trust</h2><p>Welcome to FakeBank. Log in to see your balance, move money around, and pretend everything is secure.</p><p class="muted">This is a practice target. Everything here is fake and runs only in your browser.</p></div>';
+    }
+    if(path==="/about"){
+      return '<div class="card"><h2>About us</h2><p>FakeBank was founded last Tuesday by a developer who "will add security later".</p></div>';
+    }
+    if(path==="/login"){
+      return '<div class="card"><h2>Customer login</h2><label>Username</label><input id="u" autocomplete="off"><label>Password</label><input id="p" type="password"><p><button id="go">Log in</button></p><p id="lmsg" class="err"></p></div>';
+    }
+    if(path==="/logout"){
+      localStorage.removeItem("fb_session"); location.hash="#/"; return "";
+    }
+    if((m=path.match(/^\/account\/(\d+)$/))){
+      if(!s) return '<div class="card"><h2>Please log in first</h2><p><a href="#/login">Go to login</a></p></div>';
+      var a=ACCTS[m[1]];
+      if(!a) return '<div class="card"><h2>Account not found</h2></div>';
+      return '<div class="card"><h2>Account #'+m[1]+'</h2><p class="muted">Owner: '+esc(a.owner)+'</p><div class="bal">'+a.bal+'</div><p>'+esc(a.note())+'</p></div>';
+    }
+    if(path==="/robots.txt"){
+      return '<div class="card"><h2>robots.txt</h2><pre>'+esc(ROBOTS)+'</pre></div>';
+    }
+    if(path==="/backup"||path==="/backup/"){
+      return '<div class="card"><h2>Index of /backup/</h2><pre>../\ndb_dump.txt      2.1 KB   2024-03-02</pre><p><a href="#/backup/db_dump.txt">db_dump.txt</a></p></div>';
+    }
+    if(path==="/backup/db_dump.txt"){
+      return '<div class="card"><h2>db_dump.txt</h2><pre>'+esc(DUMP)+'</pre></div>';
+    }
+    if(path==="/admin"){
+      if(s && s.role==="admin"){
+        return '<div class="card"><h2>Admin panel</h2><p class="ok">Welcome back, administrator.</p><pre>'+esc(atob(F[5]))+'</pre><p class="muted">One more secret is hiding somewhere you cannot click.</p></div>';
+      }
+      return '<div class="card"><h2>403 Forbidden</h2><p class="err">Administrators only.</p></div>';
+    }
+    return '<div class="card"><h2>404 Not Found</h2><p class="muted">The path '+esc(path)+' does not exist.</p></div>';
+  }
+
+  function render(){
+    var path=location.hash.replace(/^#/,"")||"/";
+    document.getElementById("app").innerHTML=view(path);
+    renderNav();
+    var go=document.getElementById("go");
+    if(go){
+      go.onclick=function(){
+        var u=document.getElementById("u").value, p=document.getElementById("p").value;
+        if(USERS[u] && btoa(p)===USERS[u].pw){
+          localStorage.setItem("fb_session",JSON.stringify({user:u,role:"customer"}));
+          location.hash="#/account/"+USERS[u].id;
+        } else {
+          document.getElementById("lmsg").textContent="Invalid username or password.";
+        }
+      };
+    }
+  }
+
+  // leftover debug helper
+  window.fb = {
+    version:"0.0.1-pre",
+    devVault:function(){ return atob(F[6]); }
+  };
+
+  function updateCount(){document.getElementById("count").textContent=found().length;}
+  document.getElementById("flagbtn").onclick=function(){
+    var v=document.getElementById("flagin").value.trim(), msg=document.getElementById("flagmsg");
+    var idx=F.indexOf(btoa(v));
+    if(idx<0){msg.className="err";msg.textContent="Not a valid secret.";return;}
+    var f=found();
+    if(f.indexOf(idx)>=0){msg.className="muted";msg.textContent="Already found that one.";return;}
+    f.push(idx); localStorage.setItem("fb_found",JSON.stringify(f));
+    msg.className="ok"; msg.textContent="Correct! "+(f.length===7?"You cracked FakeBank completely.":"Keep going.");
+    document.getElementById("flagin").value=""; updateCount();
+  };
+
+  window.addEventListener("hashchange",render);
+  updateCount(); render();
+})();
+</script>
+</body>
+</html>
